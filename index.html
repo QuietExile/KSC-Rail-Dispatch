@@ -197,6 +197,13 @@
     padding: 8px;
     margin-bottom: 8px;
   }
+  .siding-box {
+    background: #0d131a;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    margin-top: 6px;
+  }
 
   .modal-backdrop {
     display: none;
@@ -306,7 +313,7 @@
         <span class="card-title">AVAILABLE SHIPPER ORDERS</span>
         <button class="small" onclick="scanAndGenerateOrders(true)">Force Scan</button>
       </div>
-      <div class="muted" style="margin-bottom:8px;">Orders trigger automatically when a consuming industry drops to its reorder threshold (default 20%). Cars are staged at St. Nicholas Yard.</div>
+      <div class="muted" style="margin-bottom:8px;">Orders trigger automatically when a consuming industry drops to its reorder threshold. Bring extra cars anytime and stage them on the industry siding for instant future refills.</div>
       <div id="availableOrdersList"></div>
     </div>
   </section>
@@ -314,7 +321,7 @@
   <section id="tab-industries" class="tab-pane">
     <div class="card">
       <div class="card-header">
-        <span class="card-title">CONSUMING INDUSTRIES (DEMAND)</span>
+        <span class="card-title">CONSUMING INDUSTRIES & SIDING BUFFERS</span>
         <button class="small info" onclick="openTrainzModal()">Import From Trainz</button>
       </div>
       <div id="consumingIndustriesList"></div>
@@ -339,7 +346,7 @@
     <div class="card">
       <div class="card-header">
         <span class="card-title">MOTIVE POWER DEALER (ST. NICHOLAS YARD)</span>
-        <span class="muted">Cars Already On Track</span>
+        <span class="muted">Unlimited Consist Length</span>
       </div>
       <div id="dealerFleetList"></div>
     </div>
@@ -419,18 +426,18 @@
 
 <script>
 const COMMODITY_META = {
-  "Logs":                { unitLabel: "logs",   perCar: 15, baseRatePerCar: 520,  carType: "Log Flatcars" },
-  "Lumber":              { unitLabel: "units",  perCar: 20, baseRatePerCar: 640,  carType: "Centerbeam Flatcars" },
-  "Woodchips":           { unitLabel: "units",  perCar: 30, baseRatePerCar: 490,  carType: "Woodchip Hoppers" },
-  "Diesel Fuel":         { unitLabel: "L",      perCar: 75000, baseRatePerCar: 780, carType: "Tank Cars" },
-  "Coal":                { unitLabel: "kg",     perCar: 90000, baseRatePerCar: 610, carType: "Coal Hoppers" },
-  "Steel rods 10m":      { unitLabel: "units",  perCar: 10, baseRatePerCar: 740,  carType: "Gondolas" },
-  "Steelcoil 1x2m":      { unitLabel: "coils",  perCar: 4,  baseRatePerCar: 820,  carType: "Coil Steel Cars" },
-  "Offset Paper":        { unitLabel: "rolls",  perCar: 20, baseRatePerCar: 690,  carType: "50ft Boxcars" },
-  "Hardware":            { unitLabel: "crates", perCar: 25, baseRatePerCar: 760,  carType: "50ft Boxcars" },
-  "Palletised Goods":    { unitLabel: "pallets",perCar: 20, baseRatePerCar: 650,  carType: "50ft Boxcars" },
-  "General Goods":       { unitLabel: "units",  perCar: 25, baseRatePerCar: 680,  carType: "50ft Boxcars" },
-  "Fruit and Vegetables":{ unitLabel: "crates", perCar: 25, baseRatePerCar: 720,  carType: "Reefer Boxcars" }
+  "Logs":                { unitLabel: "logs",   perCar: 6,     baseRatePerCar: 520, carType: "Log Wagons" },
+  "Lumber":              { unitLabel: "units",  perCar: 3,     baseRatePerCar: 640, carType: "Flatcars" },
+  "Woodchips":           { unitLabel: "units",  perCar: 72000, baseRatePerCar: 490, carType: "Woodchip Gondolas" },
+  "Diesel Fuel":         { unitLabel: "L",      perCar: 39000, baseRatePerCar: 560, carType: "Tank Cars" },
+  "Coal":                { unitLabel: "kg",     perCar: 94273, baseRatePerCar: 520, carType: "Coal Cars" },
+  "Steel rods 10m":      { unitLabel: "units",  perCar: 3,     baseRatePerCar: 740, carType: "Flatcars" },
+  "Steelcoil 1x2m":      { unitLabel: "coils",  perCar: 3,     baseRatePerCar: 820, carType: "Flatcars" },
+  "Offset Paper":        { unitLabel: "rolls",  perCar: 19,    baseRatePerCar: 690, carType: "Boxcars" },
+  "Hardware":            { unitLabel: "crates", perCar: 19,    baseRatePerCar: 760, carType: "Boxcars" },
+  "Palletised Goods":    { unitLabel: "pallets",perCar: 9,     baseRatePerCar: 650, carType: "Flatcars" },
+  "General Goods":       { unitLabel: "units",  perCar: 19,    baseRatePerCar: 680, carType: "Boxcars" },
+  "Fruit and Vegetables":{ unitLabel: "crates", perCar: 19,    baseRatePerCar: 720, carType: "Boxcars" }
 };
 
 const DEFAULT_INDUSTRIES = [
@@ -438,25 +445,25 @@ const DEFAULT_INDUSTRIES = [
   { id: "jackson", name: "Jackson Refinery", type: "supplier", distFromYard: 11, inputs: [], outputs: [{ commodity: "Diesel Fuel", current: 600000, max: 600000, per5Min: 15000 }] },
   { id: "kalen", name: "Kalen Turner Industries", type: "supplier", distFromYard: 9, inputs: [], outputs: [{ commodity: "Steel rods 10m", current: 60, max: 60, per5Min: 3 }, { commodity: "Steelcoil 1x2m", current: 30, max: 30, per5Min: 2 }] },
   { id: "southeast", name: "Southeast Produce Co-op", type: "supplier", distFromYard: 16, inputs: [], outputs: [{ commodity: "Fruit and Vegetables", current: 100, max: 100, per5Min: 5 }] },
-  { id: "daydream", name: "Daydream Mine", type: "processor", distFromYard: 18, inputs: [{ commodity: "Diesel Fuel", current: 85000, max: 310400, per5Min: 7960 }], outputs: [{ commodity: "Coal", current: 450000, max: 1357500, per5Min: 28900 }] },
-  { id: "westside", name: "Westside Power Co", type: "consumer", distFromYard: 12, inputs: [{ commodity: "Coal", current: 540000, max: 900000, per5Min: 22500 }], outputs: [] },
-  { id: "gard", name: "Gard Family Forestry", type: "processor", distFromYard: 10, inputs: [{ commodity: "Logs", current: 22, max: 60, per5Min: 2 }], outputs: [{ commodity: "Lumber", current: 50, max: 80, per5Min: 3 }, { commodity: "Woodchips", current: 60, max: 120, per5Min: 4 }] },
-  { id: "horizon", name: "Horizon Paper Mill", type: "processor", distFromYard: 13, inputs: [{ commodity: "Woodchips", current: 30, max: 120, per5Min: 4 }], outputs: [{ commodity: "Offset Paper", current: 40, max: 80, per5Min: 3 }] },
-  { id: "ontrack", name: "Ontrack Printing", type: "processor", distFromYard: 7, inputs: [{ commodity: "Offset Paper", current: 48, max: 80, per5Min: 3 }, { commodity: "Hardware", current: 60, max: 80, per5Min: 2 }], outputs: [{ commodity: "General Goods", current: 35, max: 100, per5Min: 4 }] },
-  { id: "empire", name: "Empire Manufacturing", type: "processor", distFromYard: 8, inputs: [{ commodity: "Lumber", current: 14, max: 40, per5Min: 2 }, { commodity: "General Goods", current: 55, max: 100, per5Min: 4 }, { commodity: "Palletised Goods", current: 15, max: 20, per5Min: 1 }, { commodity: "Steelcoil 1x2m", current: 9, max: 12, per5Min: 1 }], outputs: [{ commodity: "Hardware", current: 28, max: 100, per5Min: 3 }] },
-  { id: "ricochet", name: "Ricochet Freight", type: "processor", distFromYard: 5, inputs: [{ commodity: "Lumber", current: 36, max: 60, per5Min: 2 }, { commodity: "Palletised Goods", current: 18, max: 60, per5Min: 3 }, { commodity: "Fruit and Vegetables", current: 70, max: 100, per5Min: 4 }], outputs: [{ commodity: "General Goods", current: 40, max: 100, per5Min: 4 }] },
-  { id: "miso58", name: "MISO58 Traction S.A", type: "processor", distFromYard: 15, inputs: [{ commodity: "Steelcoil 1x2m", current: 12, max: 20, per5Min: 1 }, { commodity: "Steel rods 10m", current: 24, max: 40, per5Min: 2 }, { commodity: "Hardware", current: 45, max: 60, per5Min: 2 }], outputs: [{ commodity: "General Goods", current: 30, max: 80, per5Min: 3 }] },
-  { id: "rubycon", name: "Rubycon", type: "processor", distFromYard: 6, inputs: [{ commodity: "Palletised Goods", current: 42, max: 60, per5Min: 3 }], outputs: [{ commodity: "Palletised Goods", current: 30, max: 60, per5Min: 3 }] },
-  { id: "poland", name: "Poland Industries", type: "processor", distFromYard: 9, inputs: [{ commodity: "General Goods", current: 65, max: 80, per5Min: 3 }], outputs: [{ commodity: "Palletised Goods", current: 25, max: 80, per5Min: 3 }] },
-  { id: "lospinos", name: "Los Pinos Manufacturing", type: "processor", distFromYard: 11, inputs: [{ commodity: "General Goods", current: 22, max: 80, per5Min: 3 }], outputs: [{ commodity: "Palletised Goods", current: 20, max: 80, per5Min: 3 }] },
-  { id: "rosario", name: "Rosario Transport", type: "consumer", distFromYard: 4, inputs: [{ commodity: "General Goods", current: 50, max: 100, per5Min: 4 }, { commodity: "Palletised Goods", current: 45, max: 80, per5Min: 3 }, { commodity: "Hardware", current: 35, max: 60, per5Min: 2 }, { commodity: "Steelcoil 1x2m", current: 14, max: 20, per5Min: 1 }, { commodity: "Lumber", current: 40, max: 60, per5Min: 2 }], outputs: [] }
+  { id: "daydream", name: "Daydream Mine", type: "processor", distFromYard: 18, inputs: [{ commodity: "Diesel Fuel", current: 85000, max: 310400, per5Min: 7960, stagedCars: 0 }], outputs: [{ commodity: "Coal", current: 450000, max: 1357500, per5Min: 28900 }] },
+  { id: "westside", name: "Westside Power Co", type: "consumer", distFromYard: 12, inputs: [{ commodity: "Coal", current: 540000, max: 900000, per5Min: 22500, stagedCars: 0 }], outputs: [] },
+  { id: "gard", name: "Gard Family Forestry", type: "processor", distFromYard: 10, inputs: [{ commodity: "Logs", current: 22, max: 60, per5Min: 2, stagedCars: 0 }], outputs: [{ commodity: "Lumber", current: 50, max: 80, per5Min: 3 }, { commodity: "Woodchips", current: 60, max: 120, per5Min: 4 }] },
+  { id: "horizon", name: "Horizon Paper Mill", type: "processor", distFromYard: 13, inputs: [{ commodity: "Woodchips", current: 30, max: 120, per5Min: 4, stagedCars: 0 }], outputs: [{ commodity: "Offset Paper", current: 40, max: 80, per5Min: 3 }] },
+  { id: "ontrack", name: "Ontrack Printing", type: "processor", distFromYard: 7, inputs: [{ commodity: "Offset Paper", current: 48, max: 80, per5Min: 3, stagedCars: 0 }, { commodity: "Hardware", current: 60, max: 80, per5Min: 2, stagedCars: 0 }], outputs: [{ commodity: "General Goods", current: 35, max: 100, per5Min: 4 }] },
+  { id: "empire", name: "Empire Manufacturing", type: "processor", distFromYard: 8, inputs: [{ commodity: "Lumber", current: 14, max: 40, per5Min: 2, stagedCars: 0 }, { commodity: "General Goods", current: 55, max: 100, per5Min: 4, stagedCars: 0 }, { commodity: "Palletised Goods", current: 15, max: 20, per5Min: 1, stagedCars: 0 }, { commodity: "Steelcoil 1x2m", current: 9, max: 12, per5Min: 1, stagedCars: 0 }], outputs: [{ commodity: "Hardware", current: 28, max: 100, per5Min: 3 }] },
+  { id: "ricochet", name: "Ricochet Freight", type: "processor", distFromYard: 5, inputs: [{ commodity: "Lumber", current: 36, max: 60, per5Min: 2, stagedCars: 0 }, { commodity: "Palletised Goods", current: 18, max: 60, per5Min: 3, stagedCars: 0 }, { commodity: "Fruit and Vegetables", current: 70, max: 100, per5Min: 4, stagedCars: 0 }], outputs: [{ commodity: "General Goods", current: 40, max: 100, per5Min: 4 }] },
+  { id: "miso58", name: "MISO58 Traction S.A", type: "processor", distFromYard: 15, inputs: [{ commodity: "Steelcoil 1x2m", current: 12, max: 20, per5Min: 1, stagedCars: 0 }, { commodity: "Steel rods 10m", current: 24, max: 40, per5Min: 2, stagedCars: 0 }, { commodity: "Hardware", current: 45, max: 60, per5Min: 2, stagedCars: 0 }], outputs: [{ commodity: "General Goods", current: 30, max: 80, per5Min: 3 }] },
+  { id: "rubycon", name: "Rubycon", type: "processor", distFromYard: 6, inputs: [{ commodity: "Palletised Goods", current: 42, max: 60, per5Min: 3, stagedCars: 0 }], outputs: [{ commodity: "Palletised Goods", current: 30, max: 60, per5Min: 3 }] },
+  { id: "poland", name: "Poland Industries", type: "processor", distFromYard: 9, inputs: [{ commodity: "General Goods", current: 65, max: 80, per5Min: 3, stagedCars: 0 }], outputs: [{ commodity: "Palletised Goods", current: 25, max: 80, per5Min: 3 }] },
+  { id: "lospinos", name: "Los Pinos Manufacturing", type: "processor", distFromYard: 11, inputs: [{ commodity: "General Goods", current: 22, max: 80, per5Min: 3, stagedCars: 0 }], outputs: [{ commodity: "Palletised Goods", current: 20, max: 80, per5Min: 3 }] },
+  { id: "rosario", name: "Rosario Transport", type: "consumer", distFromYard: 4, inputs: [{ commodity: "General Goods", current: 50, max: 100, per5Min: 4, stagedCars: 0 }, { commodity: "Palletised Goods", current: 45, max: 80, per5Min: 3, stagedCars: 0 }, { commodity: "Hardware", current: 35, max: 60, per5Min: 2, stagedCars: 0 }, { commodity: "Steelcoil 1x2m", current: 14, max: 20, per5Min: 1, stagedCars: 0 }, { commodity: "Lumber", current: 40, max: 60, per5Min: 2, stagedCars: 0 }], outputs: [] }
 ];
 
 const LOCOMOTIVE_CATALOG = [
-  { id: "gp38", name: "EMD GP38-2 (2,000 HP)", role: "Yard & Local Switcher", price: 95000, fuelPerHr: 38, maintPerHr: 22, maxCars: 10 },
-  { id: "sd40", name: "EMD SD40-2 (3,000 HP)", role: "Heavy Road Switcher", price: 145000, fuelPerHr: 54, maintPerHr: 30, maxCars: 18 },
-  { id: "sd70", name: "EMD SD70ACe (4,300 HP)", role: "Heavy Coal & Bulk Haul", price: 210000, fuelPerHr: 72, maintPerHr: 42, maxCars: 28 },
-  { id: "es44", name: "GE ES44AC GEVO (4,400 HP)", role: "Mainline Manifest Power", price: 235000, fuelPerHr: 74, maintPerHr: 44, maxCars: 30 }
+  { id: "gp38", name: "EMD GP38-2 (2,000 HP)", role: "Yard & Local Switcher", price: 95000, fuelPerHr: 38, maintPerHr: 22, maxCars: "Unlimited" },
+  { id: "sd40", name: "EMD SD40-2 (3,000 HP)", role: "Heavy Road Switcher", price: 145000, fuelPerHr: 54, maintPerHr: 30, maxCars: "Unlimited" },
+  { id: "sd70", name: "EMD SD70ACe (4,300 HP)", role: "Heavy Coal & Bulk Haul", price: 210000, fuelPerHr: 72, maintPerHr: 42, maxCars: "Unlimited" },
+  { id: "es44", name: "GE ES44AC GEVO (4,400 HP)", role: "Mainline Manifest Power", price: 235000, fuelPerHr: 74, maintPerHr: 44, maxCars: "Unlimited" }
 ];
 
 const LOAN_OFFERS = [
@@ -612,7 +619,7 @@ function parseAndApplyTrainzLog() {
   });
 
   if (updatedQueues === 0 && updatedDurations === 0) {
-    alert("No KSC_Q| or KSC_D| lines found. Verify 'Enable Script Logging' is checked in Trainz Settings → Dev and unpause Driver mode once.");
+    alert("No KSC_Q| or KSC_D| lines found. Verify 'Log script output' is checked in Trainz Settings → Dev and unpause Driver mode once.");
     return;
   }
 
@@ -726,6 +733,7 @@ function scanAndGenerateOrders(manualForce) {
   const threshold = Number(state.settings.reorderPct) / 100;
   state.industries.forEach(destInd => {
     destInd.inputs.forEach(inp => {
+      if (typeof inp.stagedCars !== "number") inp.stagedCars = 0;
       const pct = inp.current / inp.max;
       const triggerLevel = manualForce ? Math.max(threshold, 0.45) : threshold;
       if (pct <= triggerLevel) {
@@ -736,8 +744,8 @@ function scanAndGenerateOrders(manualForce) {
           if (sup) {
             const meta = COMMODITY_META[inp.commodity] || { unitLabel: "units", perCar: 20, baseRatePerCar: 650, carType: "Freight Cars" };
             const deficit = inp.max - inp.current;
-            const carsNeeded = Math.max(2, Math.min(8, Math.round(deficit / meta.perCar)));
-            const unitsOrdered = Math.min(inp.max - inp.current, carsNeeded * meta.perCar);
+            const carsNeeded = Math.max(1, Math.round(deficit / meta.perCar));
+            const unitsOrdered = Math.min(deficit, carsNeeded * meta.perCar);
             const totalMiles = sup.industry.distFromYard + destInd.distFromYard;
             const payout = Math.round((carsNeeded * meta.baseRatePerCar + totalMiles * 32) * Number(state.settings.payMult));
             const windowMins = Math.round(45 + totalMiles * 2.2);
@@ -754,13 +762,24 @@ function scanAndGenerateOrders(manualForce) {
               units: unitsOrdered,
               miles: totalMiles,
               payout,
-              windowMins
+              windowMins,
+              baseRatePerCar: meta.baseRatePerCar,
+              perCar: meta.perCar
             });
           }
         }
       }
     });
   });
+}
+
+function adjustStagedCars(indId, idx, delta) {
+  const ind = state.industries.find(i => i.id === indId);
+  if (!ind || !ind.inputs[idx]) return;
+  const cur = Number(ind.inputs[idx].stagedCars || 0);
+  ind.inputs[idx].stagedCars = Math.max(0, cur + delta);
+  saveState();
+  renderAll();
 }
 
 function takeLoan(offerId) {
@@ -778,7 +797,7 @@ function buyLocomotive(modelId) {
   const model = LOCOMOTIVE_CATALOG.find(m => m.id === modelId);
   if (!model || state.cash < model.price) return;
   const roadNum = Math.floor(2000 + Math.random() * 6900);
-  state.fleet.push({ id: "LOCO-" + Date.now(), name: `${model.name.split(" (")[0]} #${roadNum}`, modelName: model.name, fuelPerHr: model.fuelPerHr, maintPerHr: model.maintPerHr, maxCars: model.maxCars, assignedContractId: null });
+  state.fleet.push({ id: "LOCO-" + Date.now(), name: `${model.name.split(" (")[0]} #${roadNum}`, modelName: model.name, fuelPerHr: model.fuelPerHr, maintPerHr: model.maintPerHr, maxCars: "Unlimited", assignedContractId: null });
   logLedger("Capital Purchase", `Acquired ${model.name.split(" (")[0]} #${roadNum}`, -model.price);
   saveState();
   renderAll();
@@ -819,19 +838,44 @@ function completeContract(contractId) {
   const idx = state.activeContracts.findIndex(c => c.id === contractId);
   if (idx === -1) return;
   const c = state.activeContracts[idx];
+
+  const unloadedInput = document.getElementById(`unloaded-${contractId}`);
+  const extraStagedInput = document.getElementById(`stage-extra-${contractId}`);
+  const carsDelivered = unloadedInput ? Math.max(1, Number(unloadedInput.value)) : c.cars;
+  const extraStaged = extraStagedInput ? Math.max(0, Number(extraStagedInput.value)) : 0;
+
+  const meta = COMMODITY_META[c.commodity] || { perCar: c.perCar || 20, baseRatePerCar: c.baseRatePerCar || 650 };
+  const unitsDelivered = carsDelivered * meta.perCar;
+  const totalCarsPulled = carsDelivered + extraStaged;
+
   const origInd = state.industries.find(i => i.id === c.originId);
   const destInd = state.industries.find(i => i.id === c.destId);
-  if (origInd) {
-    const outQ = origInd.outputs.find(o => o.commodity === c.commodity);
-    if (outQ) outQ.current = Math.max(0, outQ.current - c.units);
-  }
+
+  let usedFromSiding = 0;
   if (destInd) {
     const inQ = destInd.inputs.find(i => i.commodity === c.commodity);
-    if (inQ) inQ.current = Math.min(inQ.max, inQ.current + c.units);
+    if (inQ) {
+      if (typeof inQ.stagedCars !== "number") inQ.stagedCars = 0;
+      if (inQ.stagedCars > 0 && extraStaged === 0) {
+        usedFromSiding = Math.min(inQ.stagedCars, carsDelivered);
+        inQ.stagedCars -= usedFromSiding;
+      }
+      inQ.stagedCars += extraStaged;
+      inQ.current = Math.min(inQ.max, inQ.current + unitsDelivered);
+    }
   }
+
+  if (origInd && usedFromSiding < totalCarsPulled) {
+    const outQ = origInd.outputs.find(o => o.commodity === c.commodity);
+    const unitsFromOrigin = Math.max(0, (totalCarsPulled - usedFromSiding) * meta.perCar);
+    if (outQ) outQ.current = Math.max(0, outQ.current - unitsFromOrigin);
+  }
+
+  const scaledGross = Math.round((carsDelivered * meta.baseRatePerCar + c.miles * 32) * Number(state.settings.payMult));
   const isLate = state.simMinutes > c.dueAt;
-  const penalty = isLate ? Math.round(c.payout * (Number(state.settings.latePct) / 100)) : 0;
-  const netPay = c.payout - penalty;
+  const penalty = isLate ? Math.round(scaledGross * (Number(state.settings.latePct) / 100)) : 0;
+  const netPay = scaledGross - penalty;
+
   const loco = state.fleet.find(l => l.id === c.locoId);
   const crew = state.crew.find(cr => cr.id === c.crewId);
   if (loco) loco.assignedContractId = null;
@@ -840,7 +884,13 @@ function completeContract(contractId) {
   state.activeContracts.splice(idx, 1);
   state.stats.completed += 1;
   if (isLate) state.stats.late += 1;
-  logLedger(isLate ? "Late Delivery" : "Freight Revenue", `${c.id}: ${c.cars}x ${c.commodity} → ${c.destName}${isLate ? ` (-$${penalty} Late Penalty)` : ""}`, netPay);
+
+  const stageNote = extraStaged > 0 ? ` (+${extraStaged} staged on siding)` : (usedFromSiding > 0 ? ` (from siding buffer)` : "");
+  logLedger(
+    isLate ? "Late Delivery" : "Freight Revenue",
+    `${c.id}: ${carsDelivered}x ${c.commodity} → ${c.destName}${stageNote}${isLate ? ` (-$${penalty} Late)` : ""}`,
+    netPay
+  );
   saveState();
   renderAll();
 }
@@ -952,20 +1002,35 @@ function renderDispatch() {
       const isLate = remMins < 0;
       const badgeClass = isLate ? "badge-red" : (remMins < 20 ? "badge-amber" : "badge-green");
       const timeLabel = isLate ? `LATE by ${Math.abs(remMins)}m` : `${remMins}m left (Due ${formatSimTime(c.dueAt).split("• ")[1]})`;
-      const aiHint = c.isAI
-        ? `<div class="muted" style="color:var(--blue);margin-top:4px;">AI Schedule: Drive To <strong>${c.originName}</strong> → Load → Drive To <strong>${c.destName}</strong> → Unload</div>`
-        : `<div class="muted" style="margin-top:4px;">Yard Move: Assemble ${c.cars} ${c.carType} at St. Nicholas Yard → Pull ${c.originName} → Spot ${c.destName}</div>`;
+      const destInd = state.industries.find(i => i.id === c.destId);
+      const inQ = destInd && destInd.inputs.find(i => i.commodity === c.commodity);
+      const stagedCount = (inQ && inQ.stagedCars) || 0;
+      const sidingNote = stagedCount > 0
+        ? `<div class="muted" style="color:var(--green);margin-top:4px;">Siding Buffer: <strong>${stagedCount} ${c.carType}</strong> already spotted at ${c.destName}!</div>`
+        : "";
+
       return `
         <div class="loan-option">
           <div class="row">
-            <strong>${c.id}: ${c.commodity} (${c.cars} Cars)</strong>
+            <strong>${c.id}: ${c.commodity} (${c.cars} Cars Requested)</strong>
             <span class="badge ${badgeClass}">${timeLabel}</span>
           </div>
-          <div class="muted">Route: <strong>${c.originName}</strong> → <strong>${c.destName}</strong> (${c.miles} mi)</div>
-          <div class="muted">Power: ${c.locoName} • Crew: ${c.crewName}</div>
-          ${aiHint}
+          <div class="muted">Route: <strong>${c.originName}</strong> → <strong>${c.destName}</strong> (${c.miles} mi) • Power: ${c.locoName} (${c.crewName})</div>
+          ${sidingNote}
+          <div class="siding-box">
+            <div class="grid-2">
+              <div>
+                <span class="muted">Cars Unloaded at Industry:</span><br/>
+                <input type="number" min="1" id="unloaded-${c.id}" value="${c.cars}" style="width:75px;margin-top:2px;" />
+              </div>
+              <div>
+                <span class="muted">Extra Full Cars Left on Siding:</span><br/>
+                <input type="number" min="0" id="stage-extra-${c.id}" value="0" style="width:75px;margin-top:2px;" />
+              </div>
+            </div>
+          </div>
           <div class="row" style="margin-top:8px;margin-bottom:0;">
-            <span class="pos">Payout: ${fmtMoney(c.payout)}</span>
+            <span class="pos">Est. Payout: ${fmtMoney(c.payout)}</span>
             <div>
               <button class="small danger" onclick="cancelContract('${c.id}')">Cancel</button>
               <button class="small success" onclick="completeContract('${c.id}')">Complete Delivery</button>
@@ -986,14 +1051,21 @@ function renderDispatch() {
       const locoOpts = freeLocos.map(l => `<option value="${l.id}">${l.name}</option>`).join("");
       const crewOpts = freeCrew.map(c => `<option value="${c.id}">${c.name}${c.isOwner ? "" : ` ($${c.wagePerHr}/hr)`}</option>`).join("");
       const unitLbl = (COMMODITY_META[o.commodity] && COMMODITY_META[o.commodity].unitLabel) || "units";
+      const destInd = state.industries.find(i => i.id === o.destId);
+      const inQ = destInd && destInd.inputs.find(i => i.commodity === o.commodity);
+      const stagedCount = (inQ && inQ.stagedCars) || 0;
+      const stagedBanner = stagedCount > 0
+        ? `<div class="muted" style="color:var(--green);margin-top:3px;">★ <strong>${stagedCount} full ${o.carType} already staged on ${o.destName} siding!</strong></div>`
+        : "";
       return `
         <div class="loan-option">
           <div class="row">
             <strong>${o.destName} — Needs ${o.commodity}</strong>
             <span class="pos">${fmtMoney(o.payout)}</span>
           </div>
-          <div class="muted">Pickup: <strong>${o.originName}</strong> • Consist: ${o.cars} ${o.carType} (${o.units.toLocaleString()} ${unitLbl})</div>
+          <div class="muted">Pickup: <strong>${o.originName}</strong> • Consist: <strong>${o.cars} ${o.carType}</strong> (${o.units.toLocaleString()} ${unitLbl})</div>
           <div class="muted">Distance: ${o.miles} mi via St. Nicholas Yard • Window: <strong>${o.windowMins} min</strong></div>
+          ${stagedBanner}
           ${canAssign ? `
             <div class="grid-2" style="margin-top:6px;">
               <select id="loco-sel-${o.id}">${locoOpts}</select>
@@ -1013,17 +1085,25 @@ function renderIndustries() {
   const supEl = document.getElementById("supplierIndustriesList");
 
   consEl.innerHTML = state.industries.filter(i => i.type !== "supplier").map(ind => {
-    const inBars = ind.inputs.map(inp => {
+    const inBars = ind.inputs.map((inp, idx) => {
       const pct = Math.round((inp.current / inp.max) * 100);
       const minsLeft = inp.per5Min > 0 ? Math.round((inp.current / inp.per5Min) * 5) : 999;
       const color = pct <= state.settings.reorderPct ? "var(--red)" : (pct <= 45 ? "var(--amber)" : "var(--green)");
+      const staged = inp.stagedCars || 0;
       return `
-        <div style="margin-bottom:6px;">
+        <div style="margin-bottom:8px;">
           <div class="row" style="margin-bottom:2px;">
             <span>In: <strong>${inp.commodity}</strong> (${inp.current.toLocaleString()}/${inp.max.toLocaleString()})</span>
             <span class="muted">${pct}% • ~${minsLeft}m left</span>
           </div>
           <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+          <div class="row" style="margin-top:3px;margin-bottom:0;">
+            <span class="muted">Siding Buffer: <strong style="color:${staged > 0 ? 'var(--green)' : 'var(--muted)'};">${staged} cars staged</strong></span>
+            <div>
+              <button class="small" onclick="adjustStagedCars('${ind.id}', ${idx}, -1)">-1 Car</button>
+              <button class="small" onclick="adjustStagedCars('${ind.id}', ${idx}, 1)">+1 Car</button>
+            </div>
+          </div>
         </div>`;
     }).join("");
     const outLine = ind.outputs.length ? `<div class="muted" style="margin-top:4px;">Produces: ${ind.outputs.map(o => `${o.commodity} (${Math.round((o.current/o.max)*100)}%)`).join(" • ")}</div>` : "";
@@ -1057,14 +1137,14 @@ function renderFleetAndCrew() {
           <strong>${l.name}</strong>
           <span class="badge ${l.assignedContractId ? "badge-amber" : "badge-green"}">${l.assignedContractId ? "On Assignment" : "Idle at St. Nicholas"}</span>
         </div>
-        <div class="muted">${l.modelName} • Max ${l.maxCars} Cars • Fuel+Maint: $${l.fuelPerHr + l.maintPerHr}/hr active</div>
+        <div class="muted">${l.modelName} • Consist Limit: Unlimited • Fuel+Maint: $${l.fuelPerHr + l.maintPerHr}/hr active</div>
       </div>`).join("");
   }
 
   document.getElementById("dealerFleetList").innerHTML = LOCOMOTIVE_CATALOG.map(m => `
     <div class="loan-option">
       <div class="row"><strong>${m.name}</strong><span class="warn">${fmtMoney(m.price)}</span></div>
-      <div class="muted">${m.role} • Rating: ${m.maxCars} Cars • Op Cost: $${m.fuelPerHr + m.maintPerHr}/hr</div>
+      <div class="muted">${m.role} • Consist Limit: Unlimited • Op Cost: $${m.fuelPerHr + m.maintPerHr}/hr</div>
       <div style="margin-top:6px;text-align:right;">
         <button class="primary small" ${state.cash < m.price ? "disabled" : ""} onclick="buyLocomotive('${m.id}')">Purchase Unit</button>
       </div>
