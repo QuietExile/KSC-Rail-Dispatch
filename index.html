@@ -585,7 +585,7 @@ function parseAndApplyTrainzLog() {
   if (!raw.trim()) return;
   const blocks = raw.split("KSC_BEGIN");
   const latestBlock = blocks[blocks.length - 1];
-  const lines = latestBlock.split(/\r?\n/);
+  const lines = latestBlock.split(new RegExp("\\r?\\n"));
 
   let updatedQueues = 0;
   let updatedDurations = 0;
