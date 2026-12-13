@@ -222,6 +222,7 @@
   .tier-title { font-size: 11px; font-weight: 700; color: var(--text); }
   .tier-time { font-size: 11px; color: var(--blue); font-weight: 600; margin: 2px 0; }
   .tier-pay { font-size: 12px; font-weight: 700; color: var(--green); }
+  .tier-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
   .preset-btns { display: flex; gap: 4px; flex-wrap: wrap; }
   .preset-btns button.active { background: var(--amber-dim); color: var(--amber); border-color: var(--amber); }
 
@@ -337,7 +338,7 @@
           <button class="small" onclick="scanAndGenerateOrders(true)">Force Scan</button>
         </div>
       </div>
-      <div class="muted" style="margin-bottom:8px;">Select a <strong>Service Tier</strong> (Express Hotshot, Standard Freight, or Economy) before accepting. Empty industries (0% stock) automatically pay an <strong>Emergency Out-of-Stock Bonus (+20%)</strong>.</div>
+      <div class="muted" style="margin-bottom:8px;">Select a <strong>Service Tier</strong> before accepting. <strong>Standard</strong> and <strong>Economy</strong> pay standard flat rates even if an industry runs empty; choosing <strong>Express Hotshot</strong> unlocks rush/out-of-stock bonus pay at the risk of a steeper late penalty.</div>
       <div id="availableOrdersList"></div>
     </div>
   </section>
@@ -447,8 +448,12 @@
         <input type="number" min="5" max="60" id="cfgReorderPct" onchange="updateSetting('reorderPct', this.value)" style="width:80px" />
       </div>
       <div class="row">
-        <label>Late Penalty (% of Payout)</label>
+        <label>Standard Late Penalty (% of Payout)</label>
         <input type="number" min="5" max="80" id="cfgLatePct" onchange="updateSetting('latePct', this.value)" style="width:80px" />
+      </div>
+      <div class="row">
+        <label>Express Hotshot Late Penalty (% of Payout)</label>
+        <input type="number" min="10" max="90" id="cfgExpressLatePct" onchange="updateSetting('expressLatePct', this.value)" style="width:80px" />
       </div>
       <div class="row">
         <label>Daily Office & Track Overhead ($)</label>
@@ -540,6 +545,7 @@ function getInitialState() {
       payMult: 1.0,
       reorderPct: 20,
       latePct: 25,
+      expressLatePct: 45,
       dailyOverhead: 850,
       aiWage: 65
     },
@@ -741,7 +747,6 @@ function advanceSimMinutes(mins) {
   renderAll();
 }
 
-// Trainz-accurate cycle: halts input consumption if required inputs are missing OR if any output bin is 100% full
 function runFiveMinuteIndustryTick() {
   state.industries.forEach(ind => {
     if (ind.type === "supplier") {
@@ -792,16 +797,23 @@ function findBestSupplier(commodity, excludeIndustryId) {
   return best;
 }
 
-// Realistic 1:1 real-time base window (~16 to 45 real mins depending on route distance)
 function getBaseWindowMins(totalMiles) {
   const winMult = Number(state.settings.windowMult || 1.0);
   return Math.max(10, Math.round((14 + totalMiles * 0.62) * winMult));
 }
 
-function calculatePayout(commodity, unitsDelivered, totalMiles, tierMult = 1.0, urgencyMult = 1.0) {
+// Express Rush Bonus (+20% when out of stock <=5%, +10% when critical <=12%) applies ONLY to Express Hotshot
+function calculateTierPayout(commodity, unitsDelivered, totalMiles, tierKey, expressRushMult = 1.0) {
   const meta = COMMODITY_META[commodity] || { ratePerUnit: 30 };
   const payMult = Number(state.settings.payMult || 1.0);
-  return Math.round(((unitsDelivered * meta.ratePerUnit) + (totalMiles * 32)) * payMult * tierMult * urgencyMult);
+  const tier = SERVICE_TIERS[tierKey] || SERVICE_TIERS.standard;
+  const rushFactor = tierKey === "express" ? expressRushMult : 1.0;
+  return Math.round(((unitsDelivered * meta.ratePerUnit) + (totalMiles * 32)) * payMult * tier.payMult * rushFactor);
+}
+
+function getTierLatePct(tierKey) {
+  if (tierKey === "express") return Number(state.settings.expressLatePct || 45);
+  return Number(state.settings.latePct || 25);
 }
 
 function scanAndGenerateOrders(manualForce) {
@@ -825,14 +837,13 @@ function scanAndGenerateOrders(manualForce) {
             const unitsOrdered = deficit;
             const totalMiles = sup.industry.distFromYard + destInd.distFromYard;
 
-            // Out-of-stock / critical urgency bonus (+20% if <5% stock, +10% if <12% stock)
+            // Out-of-stock / critical rush modifier ONLY applies if player chooses Express Hotshot
             const isOutOfStock = pct <= 0.05;
             const isCritical = pct > 0.05 && pct <= 0.12;
-            const urgencyMult = isOutOfStock ? 1.20 : (isCritical ? 1.10 : 1.0);
-            const urgencyLabel = isOutOfStock ? "OUT OF STOCK (+20%)" : (isCritical ? "CRITICAL LOW (+10%)" : "");
+            const expressRushMult = isOutOfStock ? 1.20 : (isCritical ? 1.10 : 1.0);
+            const expressRushLabel = isOutOfStock ? "Out-of-Stock Rush +20%" : (isCritical ? "Low-Stock Rush +10%" : "");
 
             const baseWindowMins = getBaseWindowMins(totalMiles);
-            const basePayout = calculatePayout(inp.commodity, unitsOrdered, totalMiles, 1.0, urgencyMult);
 
             state.availableOrders.push({
               id: "ORD-" + Math.floor(1000 + Math.random() * 9000),
@@ -846,10 +857,9 @@ function scanAndGenerateOrders(manualForce) {
               units: unitsOrdered,
               miles: totalMiles,
               baseWindowMins,
-              basePayout,
               selectedTier: "standard",
-              urgencyMult,
-              urgencyLabel,
+              expressRushMult,
+              expressRushLabel,
               perCar: meta.perCar
             });
           }
@@ -918,7 +928,8 @@ function acceptOrder(orderId) {
   const idx = state.availableOrders.findIndex(o => o.id === orderId);
   if (idx === -1) return;
   const ord = state.availableOrders[idx];
-  const tier = SERVICE_TIERS[ord.selectedTier || "standard"] || SERVICE_TIERS.standard;
+  const tierKey = ord.selectedTier || "standard";
+  const tier = SERVICE_TIERS[tierKey] || SERVICE_TIERS.standard;
 
   const locoSelect = document.getElementById(`loco-sel-${orderId}`);
   const crewSelect = document.getElementById(`crew-sel-${orderId}`);
@@ -929,14 +940,15 @@ function acceptOrder(orderId) {
   if (!loco || !crew) return;
 
   const finalWindowMins = Math.max(8, Math.round(ord.baseWindowMins * tier.timeMult));
-  const finalPayout = calculatePayout(ord.commodity, ord.units, ord.miles, tier.payMult, ord.urgencyMult || 1.0);
+  const finalPayout = calculateTierPayout(ord.commodity, ord.units, ord.miles, tierKey, ord.expressRushMult || 1.0);
+  const contractLatePct = getTierLatePct(tierKey);
 
   state.availableOrders.splice(idx, 1);
   const contract = {
     ...ord,
-    tierKey: tier.key,
+    tierKey,
     tierLabel: tier.label,
-    tierPayMult: tier.payMult,
+    latePct: contractLatePct,
     windowMins: finalWindowMins,
     payout: finalPayout,
     acceptedAt: state.simMinutes,
@@ -991,10 +1003,11 @@ function completeContract(contractId) {
     if (outQ) outQ.current = Math.max(0, outQ.current - unitsFromOrigin);
   }
 
-  // Payout scales strictly from actual commodity units delivered × selected service tier × urgency multiplier
-  const scaledGross = calculatePayout(c.commodity, unitsDelivered, c.miles, c.tierPayMult || 1.0, c.urgencyMult || 1.0);
+  const tierKey = c.tierKey || "standard";
+  const scaledGross = calculateTierPayout(c.commodity, unitsDelivered, c.miles, tierKey, c.expressRushMult || 1.0);
   const isLate = state.simMinutes > c.dueAt;
-  const penalty = isLate ? Math.round(scaledGross * (Number(state.settings.latePct) / 100)) : 0;
+  const appliedLatePct = c.latePct || getTierLatePct(tierKey);
+  const penalty = isLate ? Math.round(scaledGross * (appliedLatePct / 100)) : 0;
   const netPay = scaledGross - penalty;
 
   const loco = state.fleet.find(l => l.id === c.locoId);
@@ -1010,7 +1023,7 @@ function completeContract(contractId) {
   const tierTag = c.tierLabel ? ` [${c.tierLabel}]` : "";
   logLedger(
     isLate ? "Late Delivery" : "Freight Revenue",
-    `${c.id}${tierTag}: ${unitsDelivered.toLocaleString()} ${meta.unitLabel} ${c.commodity} → ${c.destName}${stageNote}${isLate ? ` (-$${penalty} Late)` : ""}`,
+    `${c.id}${tierTag}: ${unitsDelivered.toLocaleString()} ${meta.unitLabel} ${c.commodity} → ${c.destName}${stageNote}${isLate ? ` (-$${penalty} [${appliedLatePct}% Late])` : ""}`,
     netPay
   );
   saveState();
@@ -1151,7 +1164,11 @@ function renderDispatch() {
       const inQ = destInd && destInd.inputs.find(i => i.commodity === c.commodity);
       const stagedCount = (inQ && inQ.stagedCars) || 0;
       const meta = COMMODITY_META[c.commodity] || { unitLabel: "units", perCar: 20 };
-      const tierBadge = c.tierLabel ? `<span class="badge badge-blue" style="margin-left:6px;">${c.tierLabel}</span>` : "";
+      const tierKey = c.tierKey || "standard";
+      const appliedLatePct = c.latePct || getTierLatePct(tierKey);
+      const tierBadge = c.tierLabel
+        ? `<span class="badge ${tierKey === 'express' ? 'badge-amber' : 'badge-blue'}" style="margin-left:6px;">${c.tierLabel} (${appliedLatePct}% Late Risk)</span>`
+        : "";
       const sidingNote = stagedCount > 0
         ? `<div class="muted" style="color:var(--green);margin-top:4px;">Siding Buffer: <strong>${stagedCount} ${c.carType}</strong> already spotted at ${c.destName}!</div>`
         : "";
@@ -1203,26 +1220,28 @@ function renderDispatch() {
       const stagedCount = (inQ && inQ.stagedCars) || 0;
 
       const baseWin = o.baseWindowMins || getBaseWindowMins(o.miles);
-      const urgMult = o.urgencyMult || 1.0;
+      const rushMult = o.expressRushMult || 1.0;
       const selectedKey = o.selectedTier || "standard";
       const selectedTierObj = SERVICE_TIERS[selectedKey] || SERVICE_TIERS.standard;
-      const activePayout = calculatePayout(o.commodity, o.units, o.miles, selectedTierObj.payMult, urgMult);
+      const activePayout = calculateTierPayout(o.commodity, o.units, o.miles, selectedKey, rushMult);
 
       const tierCardsHtml = Object.values(SERVICE_TIERS).map(t => {
         const tMins = Math.max(8, Math.round(baseWin * t.timeMult));
-        const tPay = calculatePayout(o.commodity, o.units, o.miles, t.payMult, urgMult);
+        const tPay = calculateTierPayout(o.commodity, o.units, o.miles, t.key, rushMult);
+        const tLate = getTierLatePct(t.key);
         const isSel = selectedKey === t.key;
+        const subNote = t.key === "express" && o.expressRushLabel
+          ? `<span style="color:var(--amber);font-weight:700;">${o.expressRushLabel} • -${tLate}% if late</span>`
+          : `-${tLate}% penalty if late`;
         return `
           <div class="tier-card ${isSel ? "selected" : ""}" onclick="selectOrderTier('${o.id}', '${t.key}')">
             <div class="tier-title">${t.label}</div>
             <div class="tier-time">${tMins} min</div>
             <div class="tier-pay">${fmtMoney(tPay)}</div>
+            <div class="tier-sub">${subNote}</div>
           </div>`;
       }).join("");
 
-      const urgencyBadge = o.urgencyLabel
-        ? `<span class="badge badge-red" style="margin-left:6px;">${o.urgencyLabel}</span>`
-        : "";
       const stagedBanner = stagedCount > 0
         ? `<div class="muted" style="color:var(--green);margin-top:3px;">★ <strong>${stagedCount} full ${o.carType} already staged on ${o.destName} siding!</strong></div>`
         : "";
@@ -1230,7 +1249,7 @@ function renderDispatch() {
       return `
         <div class="loan-option">
           <div class="row">
-            <div><strong>${o.destName} — Needs ${o.commodity}</strong>${urgencyBadge}</div>
+            <strong>${o.destName} — Needs ${o.commodity}</strong>
             <span class="pos" style="font-size:13px;font-weight:700;">${fmtMoney(activePayout)}</span>
           </div>
           <div class="muted">Pickup: <strong>${o.originName}</strong> • Qty: <strong>${o.units.toLocaleString()} ${unitLbl}</strong> (~${o.cars} ${o.carType}) • Distance: <strong>${o.miles} mi</strong></div>
@@ -1391,6 +1410,7 @@ function renderSettings() {
   document.getElementById("cfgPayMult").value = state.settings.payMult;
   document.getElementById("cfgReorderPct").value = state.settings.reorderPct;
   document.getElementById("cfgLatePct").value = state.settings.latePct;
+  document.getElementById("cfgExpressLatePct").value = state.settings.expressLatePct || 45;
   document.getElementById("cfgOverhead").value = state.settings.dailyOverhead;
   document.getElementById("cfgAiWage").value = state.settings.aiWage;
 
@@ -1478,6 +1498,7 @@ function importJSON(event) {
     state = saved;
     if (!state.settings.clockScale) state.settings.clockScale = 1;
     if (!state.settings.windowMult) state.settings.windowMult = 1.0;
+    if (!state.settings.expressLatePct) state.settings.expressLatePct = 45;
     setSpeed(state.settings.clockScale);
   } else {
     state = getInitialState();
